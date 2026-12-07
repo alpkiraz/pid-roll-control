@@ -49,3 +49,10 @@ def test_closed_loop_shapes():
     for arr in (r.t, r.setpoint, r.theta, r.omega, r.u_cmd, r.u_applied):
         assert arr.shape == (500,)
     assert np.allclose(np.diff(r.t), 0.001)
+
+
+def test_noise_reaches_controller_but_not_true_angle():
+    clean = run_closed_loop(_Zero(), 0.1, duration_s=0.5)
+    noisy = run_closed_loop(_Zero(), 0.1, duration_s=0.5, noise_std=0.01)
+    # _Zero ignores the measurement, so the true angle must be identical.
+    assert np.array_equal(clean.theta, noisy.theta)

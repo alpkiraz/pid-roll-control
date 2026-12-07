@@ -33,13 +33,18 @@ def run_closed_loop(
     plant_cfg: PlantConfig | None = None,
     dist_fn: Callable[[float], float] | None = None,
     theta0: float = 0.0,
+    noise_std: float = 0.0,
+    seed: int = 0,
 ) -> SimResult:
     """Run controller + plant for duration_s seconds at a fixed time step dt.
 
     setpoint: a constant angle (rad) or a function of time.
     dist_fn:  optional extra disturbance torque as a function of time.
+    noise_std: white noise (rad) added to the angle the controller sees, like
+               a real sensor. The recorded theta stays the TRUE angle.
     """
     plant = Plant(plant_cfg, theta0)
+    rng = np.random.default_rng(seed)
     controller.reset()
     n = int(round(duration_s / dt))
     t = np.arange(n) * dt
@@ -52,7 +57,8 @@ def run_closed_loop(
         sp[k] = setpoint(t[k]) if callable(setpoint) else setpoint
         theta[k] = plant.theta
         omega[k] = plant.omega
-        u_cmd[k] = controller.update(sp[k], plant.theta, dt)
+        measured = plant.theta + (rng.normal(0.0, noise_std) if noise_std > 0 else 0.0)
+        u_cmd[k] = controller.update(sp[k], measured, dt)
         u_app[k] = np.clip(u_cmd[k], -plant.cfg.u_max, plant.cfg.u_max)
         plant.step(u_cmd[k], dt, dist_fn(t[k]) if dist_fn else 0.0)
     return SimResult(t, sp, theta, omega, u_cmd, u_app)
