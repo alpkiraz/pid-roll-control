@@ -30,23 +30,23 @@ def step_metrics(t, y, setpoint: float, settle_band: float = 0.02) -> dict:
 
     # BOŞLUK 1: normalised response, 0 at the start and 1 at the final value.
     # (Works for negative steps too, because we divide by a signed number.)
-    yn = ___
+    yn = (y-y0) / (y_final-y0)
 
     # BOŞLUK 2: overshoot in percent; 0 if yn never goes above 1.
-    overshoot = ___
+    overshoot = max(0.0, (yn.max() - 1.0) * 100)
 
     # BOŞLUK 3: boolean arrays, True where yn has reached 10 % / 90 %.
-    above10 = ___
-    above90 = ___
+    above10 = yn>= 0.1
+    above90 = yn>= 0.9
     if above90.any():
         # BOŞLUK 4: time of the FIRST True in above90 minus that in above10.
         # Hint: np.argmax on a boolean array gives the index of the first True.
-        rise = ___
+        rise = t[np.argmax(above90)] - t[np.argmax(above10)]
     else:
         rise = np.nan
 
     # BOŞLUK 5: True where yn is outside the band around 1.
-    outside = ___
+    outside = abs(yn-1) > settle_band
     if not outside.any():
         settling = 0.0
     else:
@@ -54,7 +54,7 @@ def step_metrics(t, y, setpoint: float, settle_band: float = 0.02) -> dict:
         settling = np.nan if last == len(y) - 1 else t[last + 1] - t[0]
 
     # BOŞLUK 6: steady-state error.
-    ss_error = ___
+    ss_error = (setpoint - y_final)   
 
     return dict(overshoot_pct=float(overshoot), rise_time=float(rise),
                 settling_time=float(settling), ss_error=float(ss_error))

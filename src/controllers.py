@@ -14,5 +14,5 @@ class PController:
 
     def update(self, setpoint: float, measurement: float, dt: float) -> float:
         # BOŞLUK 7: error and output.
-        error = ___
-        return ___
+        error = setpoint - measurement
+        return self.kp * error
