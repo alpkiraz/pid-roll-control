@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from src.controllers import PIDController
+from src.controllers import CascadeController, PIDController
 from src.metrics import step_metrics
 from src.plant import PlantConfig
 from src.sim import SimResult, run_closed_loop
@@ -32,7 +32,8 @@ class Scenario:
     gust_time: float = 2.5       # s, start of the wind gust
     gust_torque: float = 0.15    # N*m
     gust_duration: float = 0.2   # s
-    noise_deg: float = 0.1       # sensor noise std
+    noise_deg: float = 0.1       # angle sensor noise std
+    gyro_noise_dps: float = 0.5  # gyroscope noise std, deg/s (cascade only)
     seed: int = 0
     duration_s: float = 4.0
 
@@ -47,7 +48,8 @@ def run_scenario(ctrl, sc: Scenario) -> SimResult:
         return sc.gust_torque if sc.gust_time <= t < sc.gust_time + sc.gust_duration else 0.0
 
     return run_closed_loop(ctrl, setpoint, duration_s=sc.duration_s, dist_fn=gust,
-                           noise_std=np.deg2rad(sc.noise_deg), seed=sc.seed)
+                           noise_std=np.deg2rad(sc.noise_deg), seed=sc.seed,
+                           rate_noise_std=np.deg2rad(sc.gyro_noise_dps))
 
 
 def make_pid(kp: float, ki: float, kd: float) -> PIDController:
@@ -81,8 +83,13 @@ def jitter(u_cmd) -> float:
 
 
 def evaluate(kp: float, ki: float, kd: float, sc: Scenario) -> dict:
-    """Run the scenario once and measure everything the cost needs."""
-    r = run_scenario(make_pid(kp, ki, kd), sc)
+    """Run the scenario once with a PID and measure everything the cost needs."""
+    return evaluate_controller(make_pid(kp, ki, kd), sc)
+
+
+def evaluate_controller(ctrl, sc: Scenario) -> dict:
+    """Same measurements for any controller (PID, cascade, ...)."""
+    r = run_scenario(ctrl, sc)
     dt = r.t[1] - r.t[0]
     k0 = int(round(sc.step_time / dt))     # first sample after the step
     kg = int(round(sc.gust_time / dt))     # first sample of the gust
@@ -130,3 +137,33 @@ def grid_search_pid(kps, kis, kds, sc: Scenario):
     return best_gains, best_score, results
 
 
+# ---- Step 5: cascade controller ----------------------------------------------
+
+def make_cascade(angle_kp: float, rate_kp: float, rate_ki: float) -> CascadeController:
+    """Cascade with the same motor limit and anti-windup as make_pid."""
+    return CascadeController(angle_kp, rate_kp, rate_ki, output_limit=U_MAX)
+
+
+def cascade_cost(angle_kp, rate_kp, rate_ki, sc: Scenario,
+                 jitter_limit: float = JITTER_LIMIT,
+                 overshoot_limit: float = OVERSHOOT_LIMIT) -> float:
+    """Same cost and the same requirements as pid_cost, for the cascade."""
+    m = evaluate_controller(make_cascade(angle_kp, rate_kp, rate_ki), sc)
+    if m["jitter"] > jitter_limit or m["overshoot_pct"] > overshoot_limit:
+        return float("inf")
+    return m["itae"]
+
+
+def grid_search_cascade(angle_kps, rate_kps, rate_kis, sc: Scenario):
+    """Grid search for the cascade, same pattern as grid_search_pid."""
+    results = []
+    best_gains, best_score = None, float("inf")
+    for a in angle_kps:
+        for p in rate_kps:
+            for i in rate_kis:
+                score = cascade_cost(a, p, i, sc)
+                results.append((a, p, i, score))
+                if score < best_score:
+                    best_score = score
+                    best_gains = {"angle_kp": a, "rate_kp": p, "rate_ki": i}
+    return best_gains, best_score, results

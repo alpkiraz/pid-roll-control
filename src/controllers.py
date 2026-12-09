@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import numpy as np
+
 
 class PController:
     """Proportional controller: u = kp * error."""
@@ -109,4 +111,49 @@ class PIDController:
         return u
     
     
+    
+
+
+class CascadeController:
+    """Two loops in series, the structure used by PX4 and ArduPilot.
+
+        outer loop (angle, P):   rate_setpoint = angle_kp * (angle_setpoint - angle)
+                                 limited to +-max_rate
+        inner loop (rate, PID):  torque = rate_pid(rate_setpoint, measured rate)
+
+    The inner loop reads the angular rate straight from the gyroscope, so it
+    does not have to differentiate a noisy angle. max_rate caps how fast the
+    vehicle is allowed to rotate, which keeps large manoeuvres smooth.
+    """
+
+    needs_rate = True   # tells the simulator to pass rate=... to update()
+
+    def __init__(self, angle_kp: float, rate_kp: float, rate_ki: float = 0.0,
+                 rate_kd: float = 0.0, max_rate: float = np.deg2rad(200.0),
+                 d_filter_tau: float = 0.005, output_limit: float | None = None,
+                 anti_windup: bool = True):
+        self.angle_kp = angle_kp
+        self.max_rate = max_rate
+        # The inner loop is simply the PIDController you already wrote.
+        self.rate_pid = PIDController(rate_kp, rate_ki, rate_kd, d_filter_tau=d_filter_tau,
+                                      output_limit=output_limit, anti_windup=anti_windup)
+        self.reset()
+
+    def reset(self) -> None:
+        self.rate_pid.reset()
+        self.rate_setpoint = 0.0   # last rate setpoint, kept for tests and plots
+
+    def update(self, setpoint: float, measurement: float, dt: float, rate: float) -> float:
+        # BOŞLUK 1: outer loop. Angle error times angle_kp = desired rate (rad/s).
+        rate_sp = self.angle_kp * (setpoint - measurement)
+
+        # BOŞLUK 2: limit rate_sp to [-max_rate, +max_rate] (same trick as Step 3).
+        rate_sp = min(max(rate_sp, -self.max_rate), self.max_rate)
+    
+        self.rate_setpoint = rate_sp
+
+        # BOŞLUK 3: inner loop. Ask the rate PID to make the MEASURED rate follow
+        # rate_sp. Its update() takes (setpoint, measurement, dt).
+        return self.rate_pid.update(rate_sp, rate, dt)
+
     
