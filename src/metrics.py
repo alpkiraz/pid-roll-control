@@ -58,3 +58,26 @@ def step_metrics(t, y, setpoint: float, settle_band: float = 0.02) -> dict:
 
     return dict(overshoot_pct=float(overshoot), rise_time=float(rise),
                 settling_time=float(settling), ss_error=float(ss_error))
+
+
+def disturbance_metrics(t, y, setpoint: float, t_start: float, band: float) -> dict:
+    """How badly a disturbance starting at t_start knocks y off the setpoint.
+
+    Returns:
+      peak_deviation  largest |y - setpoint| after t_start
+      recovery_time   time from t_start until |y - setpoint| stays within band
+                      (nan if it never does)
+    """
+    t = np.asarray(t, dtype=float)
+    y = np.asarray(y, dtype=float)
+    after = t >= t_start
+    dev = np.abs(y[after] - setpoint)
+    tt = t[after]
+    outside = np.flatnonzero(dev > band)
+    if len(outside) == 0:
+        recovery = 0.0
+    elif outside[-1] == len(dev) - 1:
+        recovery = np.nan
+    else:
+        recovery = tt[outside[-1] + 1] - t_start
+    return dict(peak_deviation=float(dev.max()), recovery_time=float(recovery))
