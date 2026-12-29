@@ -15,7 +15,7 @@ class PController:
         pass  # P has no memory, nothing to reset
 
     def update(self, setpoint: float, measurement: float, dt: float) -> float:
-        # BOŞLUK 7: error and output.
+        # Error and output.
         error = setpoint - measurement
         return self.kp * error
 
@@ -71,40 +71,40 @@ class PIDController:
         if self.prev_measurement is None:
             raw_d = 0.0                # first call: nothing to differentiate yet
         elif self.derivative_on == "measurement":
-            # BOŞLUK 2: minus the rate of change of the measurement.
+            # Minus the rate of change of the measurement.
             raw_d = -(measurement - self.prev_measurement) / dt
         else:
-            # BOŞLUK 3: rate of change of the error.
+            # Rate of change of the error.
             raw_d = (error - self.prev_error) / dt
 
-        # BOŞLUK 4: low-pass filter. alpha = dt / (tau + dt); move d_filtered
+        # Low-pass filter. alpha = dt / (tau + dt); move d_filtered
         # a fraction alpha of the way towards raw_d.
         alpha = dt / (self.d_filter_tau + dt)
         self.d_filtered += alpha * (raw_d - self.d_filtered)
 
-        # BOŞLUK 5: remember this sample for the next call.
+        # Remember this sample for the next call.
         self.prev_error = error
         self.prev_measurement = measurement
 
         # ---- Step 3: actuator limit and anti-windup --------------------------
-        # BOŞLUK A: the PID output computed with new_integral (not yet limited).
+        # The PID output computed with new_integral (not yet limited).
         u_unsat =  self.kp * error + self.ki * new_integral + self.kd * self.d_filtered
 
         if self.output_limit is None:
             self.integral = new_integral
             return u_unsat
 
-        # BOŞLUK B: clip u_unsat to the range [-output_limit, +output_limit].
+        # Clip u_unsat to the range [-output_limit, +output_limit].
         u = min(max(u_unsat, -self.output_limit), self.output_limit)
 
-        # BOŞLUK C: True if clipping changed the output.
+        # True if clipping changed the output.
         saturated = u != u_unsat
 
-        # BOŞLUK D: True if the error has the same sign as u_unsat, i.e.
+        # True if the error has the same sign as u_unsat, i.e.
         # integrating would push the output even further into saturation.
         pushing_further = error * u_unsat > 0
 
-        # BOŞLUK E: store new_integral UNLESS anti-windup is on, the output is
+        # Store new_integral unless anti-windup is on, the output is
         # saturated and the error is pushing further.
         if not (self.anti_windup and saturated and pushing_further):
             self.integral = new_integral
@@ -144,16 +144,16 @@ class CascadeController:
         self.rate_setpoint = 0.0   # last rate setpoint, kept for tests and plots
 
     def update(self, setpoint: float, measurement: float, dt: float, rate: float) -> float:
-        # BOŞLUK 1: outer loop. Angle error times angle_kp = desired rate (rad/s).
+        # Outer loop. Angle error times angle_kp = desired rate (rad/s).
         rate_sp = self.angle_kp * (setpoint - measurement)
 
-        # BOŞLUK 2: limit rate_sp to [-max_rate, +max_rate] (same trick as Step 3).
+        # Limit rate_sp to [-max_rate, +max_rate].
         rate_sp = min(max(rate_sp, -self.max_rate), self.max_rate)
     
         self.rate_setpoint = rate_sp
 
-        # BOŞLUK 3: inner loop. Ask the rate PID to make the MEASURED rate follow
-        # rate_sp. Its update() takes (setpoint, measurement, dt).
+        # Inner loop: the rate PID makes the measured rate follow
+        # rate_sp.
         return self.rate_pid.update(rate_sp, rate, dt)
 
     

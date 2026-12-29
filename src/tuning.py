@@ -67,7 +67,6 @@ def itae(t, error) -> float:
     t = np.asarray(t, dtype=float)
     e = np.asarray(error, dtype=float)
     dt = t[1] - t[0]
-    # BOŞLUK 1
     return float(np.sum((t-t[0]) * np.abs(e)) * dt)
 
 
@@ -78,7 +77,6 @@ def jitter(u_cmd) -> float:
     jitter). Sensor noise amplified by D makes it jump up and down (high jitter).
     """
     u = np.asarray(u_cmd, dtype=float)
-    # BOŞLUK 2   (hint: np.diff gives the sample-to-sample changes)
     return float(np.std(np.diff(u)))
 
 
@@ -103,10 +101,9 @@ def pid_cost(kp, ki, kd, sc: Scenario, jitter_limit: float = JITTER_LIMIT,
              overshoot_limit: float = OVERSHOOT_LIMIT) -> float:
     """ITAE if both requirements are met, otherwise infinity (= rejected)."""
     m = evaluate(kp, ki, kd, sc)
-    # BOŞLUK 3: reject if the jitter OR the overshoot is above its limit.
+    # Reject if the jitter or the overshoot is above its limit.
     if   m["jitter"] > jitter_limit or m["overshoot_pct"] > overshoot_limit:
         return float("inf")
-    # BOŞLUK 4
     return m["itae"]
 
 
@@ -122,7 +119,7 @@ def grid_search_pid(kps, kis, kds, sc: Scenario):
     results = []
     best_gains = None
     best_score = float("inf")
-    # BOŞLUK 5: three nested loops; compute the cost, append to results,
+    # Compute the cost of every combination, append it to results
     # and keep the best one.
     for kp in kps:
         for ki in kis:
